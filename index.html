@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diario de Autorregulación Emocional</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .day-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .day-card:active {
+            transform: scale(0.92);
+        }
+
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; padding: 0; }
+            .print-container { width: 100%; max-width: 100%; margin: 0; padding: 0; box-shadow: none; border: none; }
+            .break-inside-avoid { break-inside: avoid; margin-bottom: 1rem; }
+            .dashboard-card { border: 1px solid #e2e8f0 !important; }
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 pb-24">
+
+    <!-- Header -->
+    <header class="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30 p-4 no-print">
+        <div class="max-w-md mx-auto flex justify-between items-center">
+            <div>
+                <h1 class="text-xl font-extrabold text-indigo-950 tracking-tight">Diario Emocional</h1>
+                <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Psic. Michelle Fuentes</p>
+            </div>
+            <div id="header-progress" class="bg-indigo-600 text-white px-3 py-1.5 rounded-full text-xs font-bold shadow-lg shadow-indigo-100">
+                Día 0/30
+            </div>
+        </div>
+    </header>
+
+    <main id="app-container" class="max-w-md mx-auto p-5 print-container">
+        <!-- Contenido dinámico -->
+    </main>
+
+    <!-- Navigation -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-lg border-t border-slate-200 px-8 py-4 flex justify-around items-center max-w-md mx-auto z-40 no-print shadow-[0_-10px_25px_rgba(0,0,0,0.05)] rounded-t-[32px]">
+        <button onclick="setView('dashboard')" id="nav-dashboard" class="flex flex-col items-center text-indigo-600 transition-all">
+            <i data-lucide="layout-grid" class="w-6 h-6"></i>
+            <span class="text-[10px] mt-1 font-bold uppercase tracking-tighter">Diario</span>
+        </button>
+        <button onclick="setView('summary')" id="nav-summary" class="flex flex-col items-center text-slate-400 transition-all">
+            <i data-lucide="bar-chart-big" class="w-6 h-6"></i>
+            <span class="text-[10px] mt-1 font-bold uppercase tracking-tighter">Resumen</span>
+        </button>
+        <button onclick="setView('technique')" id="nav-technique" class="flex flex-col items-center text-slate-400 transition-all">
+            <i data-lucide="brain-circuit" class="w-6 h-6"></i>
+            <span class="text-[10px] mt-1 font-bold uppercase tracking-tighter">Técnica</span>
+        </button>
+    </nav>
+
+    <script>
+        const EMOCIONES = [
+            { id: 'felicidad', label: 'Felicidad', icon: 'smile', color: 'text-yellow-500', bg: 'bg-yellow-50', type: 'pos' },
+            { id: 'calma', label: 'Calma', icon: 'sun', color: 'text-emerald-500', bg: 'bg-emerald-50', type: 'pos' },
+            { id: 'entusiasmo', label: 'Entusiasmo', icon: 'zap', color: 'text-orange-500', bg: 'bg-orange-50', type: 'pos' },
+            { id: 'gratitud', label: 'Gratitud', icon: 'heart', color: 'text-pink-500', bg: 'bg-pink-50', type: 'pos' },
+            { id: 'tristeza', label: 'Tristeza', icon: 'cloud-rain', color: 'text-blue-500', bg: 'bg-blue-50', type: 'neg' },
+            { id: 'enojo', label: 'Enojo', icon: 'flame', color: 'text-red-500', bg: 'bg-red-50', type: 'neg' },
+            { id: 'ansiedad', label: 'Ansiedad', icon: 'wind', color: 'text-indigo-500', bg: 'bg-indigo-50', type: 'neg' },
+            { id: 'miedo', label: 'Miedo', icon: 'anchor', color: 'text-slate-500', bg: 'bg-slate-50', type: 'neg' },
+        ];
+
+        let entries = JSON.parse(localStorage.getItem('diario_emociones_30')) || {};
+        let currentView = 'dashboard';
+        let selectedDay = null;
+        let selectedEntryIndex = null;
+        let tempFormData = { emocion: '', situacion: '', reaccion: '', diferente: '' };
+
+        const appContainer = document.getElementById('app-container');
+
+        function init() {
+            render();
+            updateHeader();
+        }
+
+        function updateHeader() {
+            const daysCompleted = Object.keys(entries).filter(key => entries[key].length > 0).length;
+            const headerProgress = document.getElementById('header-progress');
+            if (headerProgress) headerProgress.innerText = `Día ${daysCompleted}/30`;
+        }
+
+        function setView(view, day = null, index = null) {
+            currentView = view;
+            selectedDay = day;
+            selectedEntryIndex = index;
+            if (day && index !== null && entries[`dia-${day}`]?.[index]) {
+                tempFormData = { ...entries[`dia-${day}`][index] };
+            } else if (day) {
+                tempFormData = { emocion: '', situacion: '', reaccion: '', diferente: '' };
+            }
+            document.querySelectorAll('nav button').forEach(btn => btn.classList.replace('text-indigo-600', 'text-slate-400'));
+            const activeNavId = view === 'form' || view === 'day-detail' ? 'nav-dashboard' : `nav-${view}`;
+            const activeNav = document.getElementById(activeNavId);
+            if (activeNav) activeNav.classList.replace('text-slate-400', 'text-indigo-600');
+            render();
+        }
+
+        function saveEntry() {
+            if (!selectedDay || !tempFormData.emocion) return;
+            const dayKey = `dia-${selectedDay}`;
+            if (!entries[dayKey]) entries[dayKey] = [];
+            const entryData = { ...tempFormData, fecha: new Date().toISOString() };
+            if (selectedEntryIndex !== null) entries[dayKey][selectedEntryIndex] = entryData;
+            else entries[dayKey].push(entryData);
+            localStorage.setItem('diario_emociones_30', JSON.stringify(entries));
+            setView('day-detail', selectedDay);
+            updateHeader();
+        }
+
+        function deleteEntry(day, index) {
+            const dayKey = `dia-${day}`;
+            entries[dayKey].splice(index, 1);
+            if (entries[dayKey].length === 0) delete entries[dayKey];
+            localStorage.setItem('diario_emociones_30', JSON.stringify(entries));
+            render();
+            updateHeader();
+        }
+
+        function render() {
+            appContainer.innerHTML = '';
+            if (currentView === 'dashboard') renderDashboard();
+            else if (currentView === 'day-detail') renderDayDetail();
+            else if (currentView === 'form') renderForm();
+            else if (currentView === 'summary') renderSummary();
+            else if (currentView === 'technique') renderTechnique();
+            lucide.createIcons();
+            window.scrollTo(0, 0);
+        }
+
+        function renderDashboard() {
+            const daysCount = Object.keys(entries).filter(k => entries[k].length > 0).length;
+            const pct = Math.round((daysCount / 30) * 100);
+
+            appContainer.innerHTML = `
+                <div class="animate-fade-in">
+                    <!-- Progress Card -->
+                    <div class="mb-8 relative overflow-hidden bg-white p-6 rounded-[32px] shadow-sm border border-slate-100">
+                        <div class="flex justify-between items-end mb-3">
+                            <div>
+                                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Tu Camino</p>
+                                <h3 class="text-2xl font-black text-slate-800">${pct}% Completado</h3>
+                            </div>
+                            <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded-lg">${daysCount}/30 Días</span>
+                        </div>
+                        <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
+                            <div class="bg-gradient-to-r from-indigo-500 to-indigo-700 h-3 rounded-full transition-all duration-1000 ease-out" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Calendar Grid -->
+                    <div class="flex items-center justify-between mb-5 px-1">
+                        <h3 class="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center">
+                            <i data-lucide="calendar" class="w-4 h-4 mr-2 text-indigo-600"></i> Mi Bitácora
+                        </h3>
+                    </div>
+                    
+                    <div class="grid grid-cols-5 gap-4 mb-10">
+                        ${Array.from({ length: 30 }, (_, i) => i + 1).map(day => {
+                            const dayEntries = entries[`dia-${day}`] || [];
+                            const lastEmotionId = dayEntries.length > 0 ? dayEntries[dayEntries.length - 1].emocion : null;
+                            const emotion = lastEmotionId ? EMOCIONES.find(e => e.id === lastEmotionId) : null;
+                            const hasEntries = dayEntries.length > 0;
+                            
+                            return `
+                                <button onclick="setView('${hasEntries ? 'day-detail' : 'form'}', ${day})" 
+                                    class="day-card relative aspect-square rounded-2xl flex flex-col items-center justify-center transition-all 
+                                    ${hasEntries 
+                                        ? 'bg-white shadow-[0_4px_12px_rgba(0,0,0,0.05)] border border-slate-100' 
+                                        : 'bg-transparent border-2 border-dashed border-slate-200 text-slate-300'}">
+                                    
+                                    ${emotion 
+                                        ? `<i data-lucide="${emotion.icon}" class="w-7 h-7 ${emotion.color}"></i>` 
+                                        : `<span class="text-sm font-bold">${day}</span>`}
+                                    
+                                    <!-- Dots for multiple entries -->
+                                    ${hasEntries ? `
+                                        <div class="absolute bottom-2 flex gap-0.5">
+                                            ${dayEntries.slice(0, 3).map(() => `<div class="w-1 h-1 rounded-full bg-indigo-400"></div>`).join('')}
+                                            ${dayEntries.length > 3 ? `<div class="w-1 h-1 rounded-full bg-slate-200"></div>` : ''}
+                                        </div>
+                                    ` : ''}
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+
+                    <!-- Suggestion -->
+                    <div class="bg-indigo-900 rounded-[32px] p-6 text-white shadow-xl shadow-indigo-200 relative overflow-hidden group">
+                        <div class="relative z-10">
+                            <h4 class="font-black text-lg mb-2 flex items-center">
+                                <i data-lucide="sparkles" class="w-5 h-5 mr-2 text-indigo-300"></i> Bienestar de Hoy
+                            </h4>
+                            <p class="text-xs opacity-80 mb-4 leading-relaxed">No olvides dedicar al menos 15 minutos a algo que te nutra.</p>
+                            <div class="flex gap-2">
+                                <span class="bg-white/10 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center">
+                                    <i data-lucide="trees" class="w-3 h-3 mr-1.5"></i> Naturaleza
+                                </span>
+                                <span class="bg-white/10 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center">
+                                    <i data-lucide="music" class="w-3 h-3 mr-1.5"></i> Música
+                                </span>
+                            </div>
+                        </div>
+                        <i data-lucide="heart" class="absolute -right-4 -bottom-4 w-32 h-32 text-white/5 rotate-12"></i>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderDayDetail() {
+            const dayKey = `dia-${selectedDay}`;
+            const dayEntries = entries[dayKey] || [];
+            appContainer.innerHTML = `
+                <div class="animate-fade-in">
+                    <button onclick="setView('dashboard')" class="mb-6 text-slate-400 font-bold text-[10px] uppercase tracking-[0.2em] flex items-center">
+                        <i data-lucide="arrow-left" class="w-4 h-4 mr-2"></i> Volver
+                    </button>
+                    
+                    <div class="flex justify-between items-end mb-8">
+                        <div>
+                            <p class="text-xs font-black text-indigo-600 uppercase tracking-widest mb-1">Bitácora</p>
+                            <h2 class="text-3xl font-black text-slate-800">Día ${selectedDay}</h2>
+                        </div>
+                        <button onclick="setView('form', ${selectedDay})" class="bg-indigo-600 text-white w-12 h-12 rounded-2xl shadow-lg shadow-indigo-100 flex items-center justify-center active:scale-90 transition-transform">
+                            <i data-lucide="plus" class="w-6 h-6"></i>
+                        </button>
+                    </div>
+
+                    <div class="space-y-4">
+                        ${dayEntries.map((e, index) => {
+                            const em = EMOCIONES.find(x => x.id === e.emocion);
+                            return `
+                                <div class="bg-white p-5 rounded-[24px] border border-slate-100 shadow-sm relative group">
+                                    <div class="flex items-center gap-4 mb-4">
+                                        <div class="w-12 h-12 rounded-xl ${em?.bg || 'bg-slate-50'} flex items-center justify-center">
+                                            <i data-lucide="${em?.icon || 'circle'}" class="w-6 h-6 ${em?.color || 'text-slate-400'}"></i>
+                                        </div>
+                                        <div class="flex-1">
+                                            <span class="block text-[10px] font-black text-slate-400 uppercase tracking-widest">Sentimiento</span>
+                                            <span class="text-base font-bold text-slate-800">${em?.label || 'Desconocido'}</span>
+                                        </div>
+                                        <div class="flex gap-1">
+                                            <button onclick="setView('form', ${selectedDay}, ${index})" class="p-2 text-slate-300 hover:text-indigo-600 transition-colors"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                                            <button onclick="deleteEntry(${selectedDay}, ${index})" class="p-2 text-slate-300 hover:text-red-500 transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                                        </div>
+                                    </div>
+                                    <p class="text-sm text-slate-500 leading-relaxed italic border-l-2 border-slate-100 pl-4 mb-2">${e.situacion || 'Sin descripción.'}</p>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderForm() {
+            appContainer.innerHTML = `
+                <div class="animate-fade-in">
+                    <button onclick="setView('day-detail', ${selectedDay})" class="mb-6 text-slate-400 font-bold text-[10px] uppercase tracking-[0.2em] flex items-center">
+                        <i data-lucide="arrow-left" class="w-4 h-4 mr-2"></i> Cancelar
+                    </button>
+                    <div class="bg-white p-8 rounded-[40px] shadow-sm border border-slate-100">
+                        <h2 class="text-2xl font-black mb-8 text-slate-800">Día ${selectedDay} <span class="text-indigo-600 ml-1">.</span></h2>
+                        
+                        <div class="space-y-8">
+                            <div>
+                                <label class="block text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-4 text-center">¿Qué estás experimentando?</label>
+                                <div class="grid grid-cols-4 gap-3">
+                                    ${EMOCIONES.map(em => `
+                                        <button onclick="updateFormField('emocion', '${em.id}')" class="emotion-btn aspect-square rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-1 ${tempFormData.emocion === em.id ? `border-indigo-600 ${em.bg} scale-105 shadow-md` : 'border-slate-50 bg-slate-50 opacity-50'}" id="btn-${em.id}">
+                                            <i data-lucide="${em.icon}" class="w-6 h-6 ${em.color}"></i>
+                                            <span class="text-[8px] font-bold uppercase tracking-tighter">${em.label}</span>
+                                        </button>
+                                    `).join('')}
+                                </div>
+                            </div>
+
+                            <div class="space-y-5">
+                                <div class="group">
+                                    <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">¿Qué lo activó?</label>
+                                    <textarea oninput="updateFormField('situacion', this.value)" class="w-full p-4 rounded-[20px] bg-slate-50 border-2 border-transparent focus:border-indigo-100 focus:bg-white outline-none h-24 text-sm transition-all resize-none shadow-inner" placeholder="Escribe aquí...">${tempFormData.situacion || ''}</textarea>
+                                </div>
+                                <div class="group">
+                                    <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">¿Cómo reaccionaste?</label>
+                                    <textarea oninput="updateFormField('reaccion', this.value)" class="w-full p-4 rounded-[20px] bg-slate-50 border-2 border-transparent focus:border-indigo-100 focus:bg-white outline-none h-24 text-sm transition-all resize-none shadow-inner" placeholder="Escribe aquí...">${tempFormData.reaccion || ''}</textarea>
+                                </div>
+                                <div class="group">
+                                    <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1 text-indigo-600">¿Qué podrías hacer diferente?</label>
+                                    <textarea oninput="updateFormField('diferente', this.value)" class="w-full p-4 rounded-[20px] bg-indigo-50/30 border-2 border-transparent focus:border-indigo-100 focus:bg-white outline-none h-24 text-sm transition-all resize-none shadow-inner font-medium text-indigo-900" placeholder="Escribe aquí...">${tempFormData.diferente || ''}</textarea>
+                                </div>
+                            </div>
+
+                            <button onclick="saveEntry()" class="w-full bg-indigo-950 text-white font-black py-5 rounded-[24px] shadow-xl active:scale-[0.98] transition-all uppercase tracking-[0.2em] text-xs">Guardar Bitácora</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updateFormField(field, value) {
+            tempFormData[field] = value;
+            if (field === 'emocion') {
+                document.querySelectorAll('.emotion-btn').forEach(btn => {
+                    btn.classList.remove('border-indigo-600', 'bg-yellow-50', 'bg-emerald-50', 'bg-orange-50', 'bg-pink-50', 'bg-blue-50', 'bg-red-50', 'bg-indigo-50', 'scale-105', 'shadow-md');
+                    btn.classList.add('border-slate-50', 'bg-slate-50', 'opacity-50');
+                });
+                const selected = EMOCIONES.find(e => e.id === value);
+                const btn = document.getElementById(`btn-${value}`);
+                btn.classList.remove('border-slate-50', 'bg-slate-50', 'opacity-50');
+                btn.classList.add('border-indigo-600', selected.bg, 'scale-105', 'shadow-md');
+            }
+        }
+
+        function renderSummary() {
+            const allEntries = Object.values(entries).flat();
+            const totalEmotions = allEntries.length;
+            const daysCount = Object.keys(entries).filter(k => entries[k].length > 0).length;
+            const counts = {};
+            let posCount = 0; let negCount = 0;
+            allEntries.forEach(e => {
+                counts[e.emocion] = (counts[e.emocion] || 0) + 1;
+                const emType = EMOCIONES.find(x => x.id === e.emocion)?.type;
+                if (emType === 'pos') posCount++; else if (emType === 'neg') negCount++;
+            });
+            const mostFreqKey = Object.entries(counts).sort((a,b) => b[1] - a[1])[0]?.[0] || '---';
+            const mostFreq = EMOCIONES.find(e => e.id === mostFreqKey)?.label || 'Ninguna';
+            const todayDate = new Date().toLocaleDateString('es-ES', { year: 'numeric', month: 'long', day: 'numeric' });
+
+            appContainer.innerHTML = `
+                <div class="animate-fade-in">
+                    <div class="flex justify-between items-center mb-8 no-print px-1">
+                        <h2 class="text-3xl font-black text-slate-800">Resumen</h2>
+                        <button onclick="window.print()" class="bg-indigo-100 text-indigo-700 w-10 h-10 rounded-xl flex items-center justify-center shadow-sm">
+                            <i data-lucide="download" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+
+                    <div class="bg-white p-8 rounded-[40px] shadow-sm border border-slate-100 print:p-0 print:border-none">
+                        <div class="border-b-2 border-slate-50 pb-8 mb-8 text-center md:text-left flex flex-col md:flex-row justify-between items-center gap-6">
+                            <div>
+                                <h3 class="text-3xl font-black text-indigo-950 tracking-tighter uppercase">Bitácora Clínica</h3>
+                                <p class="text-slate-400 font-bold text-[10px] tracking-widest uppercase">Seguimiento de 30 Días</p>
+                            </div>
+                            <div class="bg-slate-50 px-4 py-2 rounded-2xl border border-slate-100">
+                                <p class="text-[9px] font-black text-slate-300 uppercase tracking-widest mb-1 text-center">Emisión</p>
+                                <p class="text-[10px] font-black text-slate-600">${todayDate}</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4 mb-8">
+                            <div class="bg-indigo-50 p-6 rounded-[24px] text-center border border-indigo-100 shadow-inner">
+                                <p class="text-[9px] font-black text-indigo-300 uppercase mb-2 tracking-widest">Total Registros</p>
+                                <p class="text-4xl font-black text-indigo-700">${totalEmotions}</p>
+                            </div>
+                            <div class="bg-amber-50 p-6 rounded-[24px] text-center border border-amber-100 shadow-inner">
+                                <p class="text-[9px] font-black text-amber-400 uppercase mb-2 tracking-widest">Dominante</p>
+                                <p class="text-xl font-black text-amber-700 capitalize tracking-tighter">${mostFreq}</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4 mb-10">
+                            <div class="p-4 bg-emerald-50 rounded-[20px] text-center">
+                                <p class="text-[8px] font-black text-emerald-400 uppercase mb-1 tracking-widest">Expansivas</p>
+                                <p class="text-xl font-black text-emerald-600">${posCount}</p>
+                            </div>
+                            <div class="p-4 bg-red-50 rounded-[20px] text-center">
+                                <p class="text-[8px] font-black text-red-400 uppercase mb-1 tracking-widest">Restrictivas</p>
+                                <p class="text-xl font-black text-red-600">${negCount}</p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-5">
+                            <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-4 text-center">Desglose Emocional</h4>
+                            ${EMOCIONES.map(em => {
+                                const c = counts[em.id] || 0;
+                                const p = totalEmotions > 0 ? (c / totalEmotions) * 100 : 0;
+                                return `
+                                    <div class="flex items-center gap-4">
+                                        <div class="w-8 flex justify-center"><i data-lucide="${em.icon}" class="w-5 h-5 ${em.color}"></i></div>
+                                        <div class="flex-1">
+                                            <div class="flex justify-between text-[9px] font-black uppercase mb-1.5 tracking-tighter">
+                                                <span class="text-slate-600">${em.label}</span>
+                                                <span class="text-slate-400">${c} regs (${Math.round(p)}%)</span>
+                                            </div>
+                                            <div class="w-full bg-slate-50 h-2.5 rounded-full overflow-hidden border border-slate-100 shadow-inner">
+                                                <div class="h-full rounded-full ${em.color.replace('text', 'bg')} transition-all duration-1000" style="width: ${p}%"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderTechnique() {
+            appContainer.innerHTML = `
+                <div class="animate-fade-in">
+                    <h2 class="text-3xl font-black text-slate-800 mb-8 px-1">Técnica <span class="text-indigo-600">.</span></h2>
+                    
+                    <div class="bg-white p-10 rounded-[48px] shadow-sm border border-slate-100">
+                        <div class="space-y-12">
+                            <div class="text-center">
+                                <p class="text-[10px] font-black text-red-400 uppercase tracking-[0.3em] mb-4">Lo habitual</p>
+                                <div class="bg-red-50/30 p-8 rounded-[32px] border border-red-50">
+                                    <p class="text-2xl font-black text-slate-800 italic leading-tight">"Yo soy ansioso"</p>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-center">
+                                <div class="bg-indigo-600 p-3 rounded-full shadow-lg shadow-indigo-100">
+                                    <i data-lucide="refresh-cw" class="w-6 h-6 text-white"></i>
+                                </div>
+                            </div>
+
+                            <div class="text-center">
+                                <p class="text-[10px] font-black text-emerald-400 uppercase tracking-[0.3em] mb-4">La propuesta</p>
+                                <div class="bg-emerald-50/30 p-8 rounded-[32px] border border-emerald-50 shadow-xl shadow-emerald-50/50">
+                                    <p class="text-xl font-black text-slate-800 leading-tight">"Estoy experimentando ansiedad debido a..."</p>
+                                </div>
+                            </div>
+
+                            <div class="p-6 bg-indigo-950 rounded-[32px] text-white">
+                                <p class="text-xs leading-relaxed opacity-80 font-medium">Este ajuste lingüístico crea una <span class="text-indigo-300 font-black">distancia psicológica</span> que te permite gestionar la emoción en lugar de identificarte con ella.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        init();
+    </script>
+</body>
+</html>
